@@ -1,38 +1,207 @@
-# Qwen Image 2.1 Uncensored INT8 — Colab Notebook
+# Qwen-Image 2.1 Agent (ветка `agent-dev`)
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/YakeruMeio/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST/blob/main/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST.ipynb)
+**Статус:** в разработке. Стабильная версия без агента — в ветке [`main`](https://github.com/YakeruMeio/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST).
 
-Ноутбук для запуска **Qwen Image 2.1 Uncensored** в квантованном **INT8**-режиме в Google Colab.
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/YakeruMeio/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST/blob/agent-dev/Qwen_Image_2_1_Agent.ipynb)
 
-Это копия оригинального ноутбука из репозитория [TeamAIQ/Colab-notebooks](https://github.com/TeamAIQ/Colab-notebooks), сохранённая отдельно для удобного запуска и хранения.
+## Что нового по сравнению с `main`
 
-## 🚀 Запуск
+- **Убран Cloudflare-тоннель.** Доступ к Gradio — через нативный `google.colab.kernel.proxyPort(7860)`, работает с российских IP.
+- **FastAPI-слой** на внутреннем порту 8000: эндпоинты `/generate` и `/job/{id}` для программного управления.
+- **Структура папок по клиентам:** `/clients/{имя_клиента}/{тип_работы}/{проект}/` + `inbox` и `outbox`.
+- **Динамические площадки** в `config.yaml`: Ozon, WB, Яндекс.Маркет, Мегамаркет. Агент может добавлять новые площадки из промпта.
+- **Паспорт проекта:** sidecar-логи, `паспорт.md`, ZIP-архив на выходе.
+- **Image-to-image через референс** — `ref_image` в API теперь используется.
+- **Описание композиции** — из `prompt_extend` (если модель возвращает `rewritten_prompt`).
+- **Анимация** — AnimateDiff-Lightning на T4 (16 кадров 512×512, 4 шага).
+- **Опциональный пуш `config.yaml` на GitHub** через PyGithub и Colab Secrets.
 
-Нажмите кнопку **Open in Colab** выше или откройте ноутбук напрямую:
+## Требования
 
-[Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST.ipynb](https://colab.research.google.com/github/YakeruMeio/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST/blob/main/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST.ipynb)
+- Google Colab (бесплатный T4).
+- Google Drive (папка под агента, см. ниже).
+- (Опционально) Colab Secrets для записи конфига на GitHub и отправки email.
 
-В Colab рекомендуется выбрать среду выполнения с GPU:
+## Быстрый старт
 
-`Runtime` → `Change runtime type` → `Hardware accelerator` → **GPU**
+1. Откройте ноутбук по бейджу выше.
+2. **Перед запуском ячеек** создайте на Google Drive папку под агента, например `AI_Agent`.
+3. В **Ячейке 2** замените `'AI_Agent'` на имя этой папки (см. раздел «BASE path»).
+4. Запустите ячейки 1 → 8 по порядку.
+5. В конце Ячейки 5 найдите ссылку `https://...proxyPort...` — откройте её.
+6. Положите референс и бриф в `AI_Agent/inbox/`. Результаты ищите в `AI_Agent/outbox/`.
 
-## 📦 Что внутри
+## Структура папок на Диске
 
-- `Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST.ipynb` — основной ноутбук с описанием, установкой зависимостей и кодом запуска.
-- Подробные инструкции и параметры запуска находятся внутри ноутбука.
+```
+AI_Agent/                        ← изолированный корень агента
+├── config.yaml                  ← вся конфигурация
+├── inbox/                       ← сюда кладёте новые заказы
+├── outbox/                      ← готовые паспорта проектов
+├── requirements/                ← кэш требований площадок
+├── state/                       ← зарезервировано под состояние очереди (пока не используется)
+└── clients/
+    └── {имя_клиента}/
+        ├── _profile.json        ← память агента по клиенту (площадки, проекты)
+        └── карточки/
+            └── {проект}/
+                ├── source/      ← исходный референс
+                ├── drafts/      ← превью на утверждение
+                ├── final/       ← финальные файлы
+                └── паспорт.zip  ← паспорт проекта
+```
 
-## ⚙️ Требования
+---
 
-- Аккаунт Google для запуска Google Colab.
-- Доступ к GPU в Colab для комфортной работы с моделью.
+## ⚙️ Мемо: что менять в ячейках, а не в конфиге
 
-## 📌 Источник
+Большинство настроек живёт в `config.yaml`, но есть вещи, которые **специально** оставлены в коде ячеек — потому что их меняют редко, и они привязаны к железу или к самому процессу.
 
-Оригинальный ноутбук:
+### 1. BASE path — «chroot» агента (Ячейка 2)
 
-- Репозиторий: [TeamAIQ/Colab-notebooks](https://github.com/TeamAIQ/Colab-notebooks)
-- Файл: [notebooks/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST.ipynb](https://github.com/TeamAIQ/Colab-notebooks/blob/main/notebooks/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST.ipynb)
+```python
+BASE = Path('/content/drive/MyDrive/AI_Agent')  # ← замените 'AI_Agent' на имя вашей папки
+```
 
-## ⚠️ Дисклеймер
+Все операции агента (чтение, запись, создание папок) выполняются **только относительно `BASE`**. Это и есть ваша изоляция: если другие папки на Диске не содержат пути `AI_Agent/...`, агент к ним не обратится — он просто не знает других путей.
 
-Репозиторий является копией ноутбука для удобного доступа, запуска и экспериментов. Права на оригинальный ноутбук и модель принадлежат их авторам. Используйте материалы в соответствии с применимыми лицензиями и правилами.
+**Что сделать:** замените `'AI_Agent'` на имя вашей папки. Всё дерево (`inbox`, `clients`, `outbox`, `requirements`, `state`) создастся внутри неё при запуске Ячейки 2.
+
+**Опциональная страховка** (ставится **после** определения `BASE`):
+
+```python
+ALLOWED_ROOT = '/content/drive/MyDrive/AI_Agent'
+if not str(BASE).startswith(ALLOWED_ROOT):
+    raise RuntimeError(f"BASE вне разрешённой папки: {BASE}. Разрешено только внутри {ALLOWED_ROOT}")
+```
+
+### 2. Colab Secrets — доступ к GitHub и email (Ячейки 4 и 8)
+
+Токен GitHub, имя репозитория, ветка и данные для email **не хардкодятся** в коде — они читаются из Colab Secrets.
+
+**Как настроить:**
+1. В Colab: иконка 🔑 в левой панели → **Add new secret**.
+2. Для GitHub добавьте:
+   - `GITHUB_PAT` — Personal Access Token с правом `repo`.
+   - `GITHUB_REPO` — в формате `owner/repo`.
+   - `GITHUB_BRANCH` — `agent-dev`.
+3. Для email (если хотите получать отчёты) добавьте:
+   - `EMAIL_SENDER` — ваш SMTP-логин.
+   - `EMAIL_PASSWORD` — пароль приложения.
+   - `EMAIL_RECIPIENT` — куда отправлять отчёт.
+4. Для каждого секрета включите переключатель **Notebook access**.
+
+**Если секретов нет:** Ячейка 8 напечатает «Секреты GitHub не настроены — пропускаем» и не упадёт. Ячейка 4 просто не будет отправлять email (проверка внутри `send_email_report`).
+
+### 3. DTYPE — тип данных модели (Ячейка 3)
+
+```python
+DTYPE = torch.float16
+```
+
+На T4 (бесплатный Colab) доступен только `float16` — `bfloat16` не поддерживается архитектурно. **Не меняйте**, если работаете на T4.
+
+### 4. Слайсинг — VRAM против скорости (Ячейка 3)
+
+```python
+pipe.enable_attention_slicing()
+pipe.enable_vae_slicing()
+```
+
+Снижают пиковое потребление VRAM, но **замедляют** генерацию. На T4 их лучше **оставить включёнными** — иначе OOM при 900×1200.
+
+### 5. Расположение text encoder (Ячейки 3 и 4)
+
+В Ячейке 3: `pipe.text_encoder.to('cpu')` — энкодер выгружается из VRAM после загрузки.
+В Ячейке 4: `pipe.text_encoder.to('cuda')` перед генерацией, `to('cpu')` после.
+
+Это **компромисс под T4**: энкодер занимает ~9 ГБ, и держать его в VRAM постоянно — значит не оставить места для VAE.
+
+### 6. Порты (Ячейки 4 и 5)
+
+- **FastAPI** — порт `8000` (Ячейка 4). **Внутренний**: не пробрасывается через `proxyPort`, доступен только изнутри Colab-рантайма.
+- **Gradio** — порт `7860` (Ячейка 5). Пробрасывается через `proxyPort`.
+
+### 7. Логи uvicorn (Ячейка 4)
+
+```python
+uvicorn.run(app, host='0.0.0.0', port=8000, log_level='warning')
+```
+
+Для отладки поменяйте на `'info'` или `'debug'`.
+
+### 8. Вариант модели (Ячейка 3)
+
+```python
+variant='int8'
+```
+
+INT8-квантование — под T4. Если у вас карта с 24+ ГБ, можно попробовать `variant='fp16'`, но это не проверено в рамках этой ветки.
+
+### 9. Fallback Drive → локальная папка (Ячейка 2)
+
+```python
+try:
+    from google.colab import drive
+    drive.mount('/content/drive')
+    BASE = Path('/content/drive/MyDrive/AI_Agent')  # то же имя, что в п.1
+except Exception:
+    BASE = Path('./AI_Agent')  # локальный fallback с тем же именем
+```
+
+Если запустить ноутбук **не в Colab**, Drive не смонтируется, и агент будет работать с `./AI_Agent` в текущей директории.
+
+### 10. Что **не** менять в ячейках
+
+Всё остальное — в `config.yaml`:
+- Площадки (`platforms:` — домены, ориентация, рекомендованное разрешение).
+- Параметры генерации (`generation:` — шаги, CFG, `enable_thinking`).
+- `model.repo_id`.
+
+Если поменяете что-то в ячейках, что продублировано в конфиге — **конфиг выиграет** (код читает `config['...']` при каждом вызове).
+
+---
+
+## ⚠️ Что уже работает, а что пока placeholder
+
+### Работает
+- Загрузка INT8-модели и одиночная генерация по промпту.
+- FastAPI-очередь с одной задачей за раз (защита от OOM).
+- Gradio-чат с выбором площадки.
+- Создание структуры папок по клиентам.
+- Image-to-image через референс (`ref_image`).
+- Описание композиции из `prompt_extend` (если модель возвращает `rewritten_prompt`).
+- Динамическое добавление площадок из `process_inbox` (поиск домена и разрешения).
+- Обработка `inbox` по кнопке «Проверить inbox» с отправкой email-отчёта.
+- Анимация через AnimateDiff-Lightning (16 кадров, 512×512, 4 шага).
+- Опциональный пуш конфига на GitHub.
+
+### Placeholder / ещё не реализовано
+- **Подтверждение имени проекта** — `create_project()` создаёт папку автоматически, без диалога «Назову так — ок?». Вы можете переименовать папку вручную после создания.
+- **Pre-flight check** (проверка результата по требованиям площадки) — не реализован. Результат сохраняется как есть.
+- **`_profile.json` по клиенту** — заполняется площадками и проектами, но не используется для автоматической подстановки контекста при новом заказе (это следующий шаг).
+- **Inbox watching** — автоматического слежения нет. Есть кнопка «Проверить inbox» в Gradio.
+- **Аутентификация API** — внутренний порт, но токена нет.
+- **Сохранение состояния очереди** — при перезапуске сессии Colab очередь теряется.
+
+---
+
+## 💡 Советы по VRAM на T4
+
+- Не запускайте несколько генераций одновременно — воркер один, очередь гарантирует это.
+- Если ловите OOM при `900×1200`: уменьшите до `768×1024` или `512×768` для тестов.
+- При переключении между анимацией и генерацией изображений кэш очищается автоматически (`torch.cuda.empty_cache()`).
+
+---
+
+## 🐛 Возможные проблемы на первом запуске
+
+- **Имя класса пайплайна** (`QwenImage21Pipeline`) может отличаться в разных версиях `diffusers`. Если импорт падает — проверьте актуальное имя в документации `diffusers` для вашей версии.
+- **`variant='int8'`** работает, только если в репозитории `DeepBeepMeep/Qwen_image_2` есть INT8-веса в ожидаемом формате.
+- **AnimateDiff-Lightning** требует `EulerDiscreteScheduler` с `timestep_spacing="trailing"` и `beta_schedule="linear"` — это учтено в коде.
+
+---
+
+## 🔗 Стабильная версия
+
+Без агентского слоя, с Cloudflare-тоннелем: ветка [`main`](https://github.com/YakeruMeio/Qwen_Image_2_1_Uncensored_INT8_Colab_by_AIQUEST).

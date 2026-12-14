@@ -9,11 +9,23 @@
 - **Убран Cloudflare-тоннель.** Доступ к Gradio — через нативный `google.colab.kernel.proxyPort(SERVER_PORT)`, работает с российских IP.
 - **FastAPI-слой** на внутреннем порту 8000: `POST /generate` (с `num_images`), `GET /job/{id}` (возвращает `status`, `result`, `progress`, `images`, `descriptions`).
 - **Пакетная генерация карточек:** один запрос → N картинок → N описаний. Переключение памяти (Qwen-Image ↔ Qwen2-VL) делается **2 раза на батч** вместо `2×N`.
-- **Описание композиции** — Qwen2-VL-2B-Instruct, локально, на русском, связным абзацем. Загружается один раз на батч, затем выгружается, Qwen-Image восстанавливается.
+- **Описание композиции** — Qwen2-VL-2B-Instruct, локально, на русском, связным абзацем. Загружается один раз на батч.
 - **Структура папок по клиентам:** `/clients/{имя}/{тип}/{проект}/` + `inbox` и `outbox`.
 - **Динамические площадки:** `config.yaml` → `platforms`. Поле `cards_per_project` (по умолчанию 5). Бриф может переопределить через `карточек: N`.
 - **Анимация** — AnimateDiff-Lightning на T4 (16 кадров, 384×384).
 - **Опциональный пуш `config.yaml` на GitHub** через PyGithub и Colab Secrets.
+
+## 🌐 Язык
+
+Всё, что **видит пользователь**, — на русском:
+- все `print` и `yield` сообщения в UI
+- все `gr.update` (статусы, ошибки, подсказки)
+- статусы API (`в очереди`, `работает`, `описывает`, `готово`, `ошибка: …`)
+- поля `progress`, `descriptions`, `result` в ответе `/job/{id}`
+- имена файлов в `outbox/` (кроме префикса `card_` и seed)
+- sidecar-файлы (`_prompt.txt`, `_описание.txt`)
+
+Внутренние имена переменных, констант, ключей словарей (`BASE_MODEL_TYPE`, `_describe_model_id`, `MODE_VIGGLE` и т.п.) остаются на английском — это технический слой.
 
 ## Требования
 
@@ -51,7 +63,7 @@ inbox/
 - `cards_per_project` — количество карточек по умолчанию (5)
 - `verified` — требования проверены вручную
 
-`email.enabled` — по умолчанию `False`. Даже если секреты настроены, письма не отправляются, пока не выставите `True`.
+`email.enabled` — по умолчанию `False`.
 
 ---
 
@@ -63,7 +75,7 @@ inbox/
 BASE = Path('/content/drive/MyDrive/colab_Qwen_Agent')
 ```
 
-Все операции агента — только относительно `BASE`. Менять в двух местах: `BASE` и `ALLOWED_ROOT`. Плейсхолдеры Gradio в Ячейке 8 тоже содержат это имя — их стоит обновить для удобства.
+Все операции агента — только относительно `BASE`. Менять в двух местах: `BASE` и `ALLOWED_ROOT`. Плейсхолдеры Gradio в Ячейке 8 тоже содержат это имя.
 
 ### 2. Colab Secrets (Ячейки 4 и 7)
 
@@ -76,16 +88,12 @@ BASE = Path('/content/drive/MyDrive/colab_Qwen_Agent')
 Фиксированы под Wan2GP на коммите `91301f0eda…`:
 - `transformers==4.54.0` — Qwen3-VL-8B и Qwen2-VL-2B работают, PEFT совместим.
 - `diffusers==0.36.0` — базовая версия для кастомного пайплайна Qwen21.
-- `gradio==5.50.0` — проверенная; Gradio 6.x замедляет WanGP в 10 раз из-за несовместимых JS-патчей.
+- `gradio==5.50.0` — проверенная; Gradio 6.x замедляет WanGP в 10 раз.
 - `mmgp==3.8.2`, `comfy-kitchen==0.2.35` — движок оффлоада и INT8-ядра.
 
 ### 4. DTYPE (Ячейка 3)
 
-```python
-DTYPE = torch.bfloat16 if gpu.major >= 8 else torch.float16
-```
-
-На T4 (SM 7.5) — `float16`. На A100+ — `bfloat16`. **Не меняйте вручную**.
+`DTYPE = torch.bfloat16 if gpu.major >= 8 else torch.float16` — на T4 `float16`, на A100+ `bfloat16`. **Не меняйте вручную**.
 
 ### 5. Порты (Ячейки 4 и 8)
 
@@ -94,7 +102,7 @@ DTYPE = torch.bfloat16 if gpu.major >= 8 else torch.float16
 
 ### 6. Что **не** менять в ячейках
 
-Всё остальное — в `config.yaml` (площадки, `cards_per_project`, параметры генерации, `email`).
+Всё остальное — в `config.yaml`.
 
 ---
 
@@ -106,7 +114,7 @@ DTYPE = torch.bfloat16 if gpu.major >= 8 else torch.float16
 - Пакетная генерация: `num_images` в API, слайдер в Gradio (1–10).
 - Пакетное описание композиции: Qwen2-VL-2B, один проход на батч.
 - Image-to-image через референс (`ref_image`).
-- 4 задачи: Create / Edit & Multi-Reference / Inpaint / Outpaint.
+- 4 задачи: Создать / Правка и мультиреференс / Инпейнт / Аутпейнт.
 - Прозрачный фон (RGBA).
 - Обработка `inbox` по кнопке + email-отчёт.
 - Динамические площадки (добавление из API/брифа).
@@ -115,29 +123,29 @@ DTYPE = torch.bfloat16 if gpu.major >= 8 else torch.float16
 
 ### Placeholder / ещё не реализовано
 - **Pre-flight check** (проверка результата по требованиям площадки) — нет.
-- **`_profile.json`** — заполняется, но не используется для подстановки контекста при новом заказе.
-- **Inbox watching** — только кнопка, автоматического слежения нет.
+- **`_profile.json`** — заполняется, но не используется для подстановки контекста.
+- **Inbox watching** — только кнопка.
 - **Аутентификация API** — внутренний порт, но токена нет.
 - **Сохранение состояния очереди** — при перезапуске сессии Colab очередь теряется.
-- **Автоматический поиск требований площадок** — есть упрощённый `discover_platform` (regex по одной странице), не полноценный парсинг.
+- **Автоматический поиск требований площадок** — упрощённый `discover_platform`.
 
 ---
 
 ## 💡 Советы по VRAM/RAM на T4
 
-- Пакетная генерация N=5 занимает ~3–5 минут (Viggle 6 шагов, 1024×1024). Описание всей серии — ~30–60 секунд (Qwen2-VL загружается один раз).
-- Qwen2-VL-2B требует ~4.5 ГБ VRAM. Одновременно с Qwen-Image (9+ ГБ) не поместится — поэтому `describe_batch` выгружает Qwen-Image на время описаний.
+- Пакетная генерация N=5 занимает ~3–5 минут (Viggle 6 шагов, 1024×1024). Описание серии — ~30–60 секунд.
+- Qwen2-VL-2B требует ~4.5 ГБ VRAM. Одновременно с Qwen-Image (9+ ГБ) не поместится — `describe_batch` выгружает Qwen-Image на время описаний.
 - OOM при `900×1200`? Уменьшите до `768×1024` или `512×768`.
-- Анимация требует RAM (профиль `mmgp VerylowRAM_LowVRAM_Slowest` — минимум 24 ГБ). На бесплатном Colab может упасть по RAM.
+- Анимация требует RAM (профиль `VerylowRAM_LowVRAM_Slowest` — минимум 24 ГБ). На бесплатном Colab может упасть.
 
 ---
 
 ## 🐛 Возможные проблемы
 
-- **Имя класса `QwenImage21Pipeline`** в `diffusers` меняется между версиями — но мы используем Wan2GP, а не `diffusers.from_pretrained`, так что это не влияет.
-- **`variant='int8'`** через `diffusers` не работает — INT8 идёт через `comfy-kitchen` + `optimum-quanto`, как в оригинале.
-- **AnimateDiff-Lightning** требует `EulerDiscreteScheduler` с `timestep_spacing="trailing"`, `beta_schedule="linear"` — учтено.
-- **Порядок ячеек:** 3 → 4 → 5 → 8. Ячейка 5 (агент) должна выполниться до Ячейки 8 (Gradio), иначе кнопка «Проверить inbox» упадёт с `NameError`.
+- **Имя класса `QwenImage21Pipeline`** в `diffusers` меняется между версиями — но мы используем Wan2GP, а не `diffusers.from_pretrained`.
+- **`variant='int8'`** через `diffusers` не работает — INT8 идёт через `comfy-kitchen` + `optimum-quanto`.
+- **AnimateDiff-Lightning** требует `EulerDiscreteScheduler` с `timestep_spacing="trailing"`, `beta_schedule="linear"`.
+- **Порядок ячеек:** 3 → 4 → 5 → 8. Ячейка 5 (агент) должна выполниться до Ячейки 8 (Gradio).
 
 ---
 
